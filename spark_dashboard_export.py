@@ -3,6 +3,11 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
+import os
+
+os.environ.setdefault("JAVA_HOME", "/usr/lib/jvm/java-17-openjdk-amd64")
+os.environ.setdefault("SPARK_LOCAL_IP", "127.0.0.1")
+
 from pyspark.sql import SparkSession
 
 
@@ -35,7 +40,7 @@ SNAPSHOTS_FILE = CACHE_DIR / "snapshots.csv"
 STATS_FILE = CACHE_DIR / "spark_stats.csv"
 ACTIVITY_FILE = CACHE_DIR / "spark_activity.csv"
 
-ICEBERG_TABLE = "rustfs.opencode.logs"
+ICEBERG_TABLE = "rustfs.opencode.logs_stream"
 
 
 # ============================================================
@@ -90,6 +95,8 @@ try:
 
     spark = (
         SparkSession.builder
+        .config("spark.driver.host", "127.0.0.1")
+        .config("spark.driver.bindAddress", "127.0.0.1")
 
         .appName(
             "BigData-Spark-Dashboard-Export"
@@ -132,10 +139,10 @@ try:
             "spark.jars.packages",
             ",".join([
                 "org.apache.iceberg:"
-                "iceberg-spark-runtime-4.1_2.13:1.11.0",
+                "iceberg-spark-runtime-3.5_2.12:1.11.0",
 
                 "org.apache.hadoop:"
-                "hadoop-aws:3.4.2"
+                "hadoop-aws:3.3.4"
             ])
         )
 

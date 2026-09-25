@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-
   pull_request:
     branches:
       - main
@@ -30,6 +29,8 @@ jobs:
           python -m py_compile spark_iceberg.py
           python -m py_compile create_iceberg.py
           python -m py_compile test_iceberg.py
+          python -m py_compile redpanda_producer.py
+          python -m py_compile spark_redpanda_stream.py
 
       - name: Verifier les scripts shell
         run: |
@@ -37,10 +38,16 @@ jobs:
           bash -n stop-all.sh
           bash -n status-all.sh
           bash -n sync-opencode-log.sh
+          bash -n setup-redpanda.sh
+          bash -n start-redpanda.sh
+          bash -n stop-redpanda.sh
+          bash -n status-redpanda.sh
+          bash -n send-redpanda-test.sh
 
       - name: Verifier Docker Compose
         run: |
-          docker compose config
+          docker compose -f docker-compose.yml config
+          docker compose -f docker-compose.redpanda.yml config
 
       - name: Verifier Docsify
         run: |
@@ -49,5 +56,4 @@ jobs:
           test -f docs/_sidebar.md
 
       - name: CI terminee
-        run: |
-          echo "CI BigData OK"
+        run: echo "CI BigData OK"
