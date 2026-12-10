@@ -2,3 +2,29 @@
 .venv-spark35/
 *.bak-spark41
 *.bak-before-redpanda
+# Environnements virtuels Python
+.venv/
+.venv-dbt/
+venv/
+__pycache__/
+*.pyc
+
+# Fichiers générés par dbt
+dbt_bigdata/target/
+dbt_bigdata/logs/
+dbt_bigdata/dbt_packages/
+
+# Fichiers générés par Spark et Hive
+metastore_db/
+metastore_db_backup_*/
+spark-warehouse/
+derby.log
+
+# Variables sensibles
+.env
+.env.*
+!.env.example
+profiles.yml
+
+# Cache
+.cache/
