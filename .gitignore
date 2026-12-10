@@ -28,3 +28,26 @@ profiles.yml
 
 # Cache
 .cache/
+
+# Sauvegardes et caches
+*.bak*
+__pycache__/
+*.pyc
+backups/
+dashboard_cache/
+
+# Environnements Python
+.venv/
+.venv-dbt/
+.venv-spark35/
+
+# dbt
+dbt_bigdata/target/
+dbt_bigdata/logs/
+dbt_bigdata/dbt_packages/
+
+# Spark et Hive
+metastore_db/
+metastore_db_backup_*/
+spark-warehouse/
+derby.log
