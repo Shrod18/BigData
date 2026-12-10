@@ -1,0 +1,12 @@
+version: 2
+
+models:
+
+  - name: dim_sessions
+
+    columns:
+
+      - name: session_id
+        tests:
+          - not_null
+          - unique

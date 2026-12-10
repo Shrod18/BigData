@@ -1,0 +1,53 @@
+CREATE TABLE opencode_source (
+    timestamp TEXT,
+    session_id TEXT,
+    type TEXT,
+    content TEXT,
+    source_file TEXT,
+    kafka_offset BIGINT METADATA FROM 'offset_id',
+    kafka_partition INT METADATA FROM 'partition',
+    kafka_topic TEXT METADATA FROM 'topic'
+) WITH (
+    connector = 'kafka',
+    type = 'source',
+    format = 'json',
+    bootstrap_servers = 'localhost:19092',
+    topic = 'opencode.logs',
+    'source.offset' = 'latest',
+    'source.read_mode' = 'read_committed',
+    bad_data = 'drop'
+);
+
+CREATE TABLE processed_kafka (
+    timestamp TEXT,
+    session_id TEXT,
+    type TEXT,
+    content TEXT,
+    source_file TEXT,
+    kafka_offset BIGINT,
+    kafka_partition INT,
+    kafka_topic TEXT
+) WITH (
+    connector = 'kafka',
+    type = 'sink',
+    format = 'json',
+    bootstrap_servers = 'localhost:19092',
+    topic = 'opencode.processed',
+    'sink.commit_mode' = 'at_least_once'
+);
+
+INSERT INTO processed_kafka
+SELECT
+    timestamp,
+    session_id,
+    type,
+    content,
+    source_file,
+    kafka_offset,
+    kafka_partition,
+    kafka_topic
+FROM opencode_source
+WHERE
+    content IS NOT NULL
+    AND content <> ''
+    AND type = 'opencode_log';

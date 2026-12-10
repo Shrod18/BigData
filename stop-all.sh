@@ -1,26 +1,5 @@
 #!/bin/bash
 
-
-# --- REDPANDA STOP ---
-echo ""
-echo "========================================"
-echo "  ARRÊT REDPANDA / STREAMING"
-echo "========================================"
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-if [ -x "$SCRIPT_DIR/stop-redpanda.sh" ]; then
-    if "$SCRIPT_DIR/stop-redpanda.sh"; then
-        echo "✅ Redpanda / Spark Streaming arrêté."
-    else
-        echo "⚠️ Problème pendant l'arrêt de Redpanda."
-    fi
-else
-    echo "⚠️ stop-redpanda.sh introuvable."
-fi
-# --- REDPANDA STOP END ---
-
-
 PROJECT="$HOME/BigData"
 STATE="$HOME/.local/state/bigdata"
 
@@ -133,9 +112,87 @@ rm -f \
     "$STATE/opencode.pid" \
     "$STATE/opencode-sync.pid" \
     "$STATE/s3-sync.pid" \
-    "$STATE/spark-export.pid"
+    "$STATE/spark-export.pid" \
+    "$STATE/llm-metrics.pid"
 
 
 echo ""
 echo "Infrastructure BigData arretee."
 echo ""
+
+# ==========================================================
+# ARRET STACK TEMPS REEL : REDPANDA + ARROYO + SPARK
+# ==========================================================
+
+echo
+echo "======================================"
+echo "  ARRET STREAMING BIGDATA"
+echo "======================================"
+
+PROJECT="${PROJECT:-$HOME/BigData}"
+STATE="$HOME/.local/state/bigdata"
+
+echo
+echo "[STOP] Spark Structured Streaming..."
+pkill -f "$PROJECT/spark_redpanda_stream.py" 2>/dev/null || true
+rm -f "$STATE/spark-redpanda-stream.pid"
+echo "✅ Spark Streaming arrêté."
+
+echo
+echo "[STOP] Arroyo Cluster..."
+pkill -f "$HOME/.cargo/bin/arroyo cluster" 2>/dev/null || true
+pkill -f "$HOME/.cargo/bin/arroyo worker" 2>/dev/null || true
+rm -f "$STATE/arroyo-cluster.pid"
+echo "✅ Arroyo arrêté."
+
+echo
+echo "[STOP] Producteur Redpanda..."
+pkill -f "$PROJECT/redpanda_producer.py" 2>/dev/null || true
+rm -f "$STATE/redpanda-producer.pid"
+echo "✅ Producteur arrêté."
+
+
+# --- LLM METRICS STOP ---
+
+echo
+echo "[STOP] Métriques LLM..."
+
+pkill -f "$PROJECT/llm_metrics_producer.py" \
+    2>/dev/null || true
+
+rm -f "$STATE/llm-metrics.pid"
+
+echo "✅ Collecteur métriques LLM arrêté."
+
+# --- LLM METRICS STOP END ---
+
+echo
+echo "[STOP] Redpanda..."
+if [ -x "$PROJECT/stop-redpanda.sh" ]; then
+    "$PROJECT/stop-redpanda.sh" || true
+else
+    echo "⚠️ stop-redpanda.sh introuvable."
+fi
+
+echo
+echo "✅ Stack streaming arrêtée."
+
+
+# --- OBSERVABILITY STOP ---
+
+echo
+echo "======================================"
+echo "  ARRET PROMETHEUS / GRAFANA"
+echo "======================================"
+
+if [ -f "$HOME/BigData/docker-compose.observability.yml" ]; then
+    cd "$HOME/BigData"
+
+    docker compose \
+        -f docker-compose.observability.yml \
+        down
+
+    echo "✅ Prometheus / Grafana arrêtés."
+fi
+
+# --- OBSERVABILITY STOP END ---

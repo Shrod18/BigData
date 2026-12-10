@@ -25,8 +25,8 @@ from pyspark.sql import SparkSession
 from pyspark.sql.functions import col, from_json, to_timestamp
 from pyspark.sql.types import StructField, StructType, StringType
 
-BROKER = os.getenv("REDPANDA_BROKER", "localhost:19092")
-TOPIC = os.getenv("REDPANDA_TOPIC", "opencode.logs")
+BROKER = os.getenv("REDPANDA_BROKER", "127.0.0.1:19092,127.0.0.1:29092,127.0.0.1:39092")
+TOPIC = os.getenv("REDPANDA_TOPIC", "opencode.processed.arroyo2")
 
 RUSTFS_ENDPOINT = os.getenv(
     "RUSTFS_ENDPOINT",

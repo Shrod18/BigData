@@ -1,0 +1,24 @@
+version: 2
+
+models:
+
+  - name: stg_opencode_logs
+    description: >
+      Logs OpenCode nettoyés avant transformation métier.
+
+    columns:
+
+      - name: session_id
+        description: Identifiant de session.
+        tests:
+          - not_null
+
+      - name: content
+        description: Contenu textuel du log.
+        tests:
+          - not_null
+
+      - name: timestamp
+        description: Horodatage de l'événement.
+        tests:
+          - not_null

@@ -15,31 +15,32 @@ L'objectif est de reproduire simplement le fonctionnement d'une architecture de 
 - supervision avec Streamlit ;
 - documentation avec Docsify.
 
-Le projet possède maintenant deux chemins complémentaires : un flux **batch** et un flux **temps réel**.
+Le flux principal actuellement implémenté est :
 
 ```text
-                         OpenCode / sources
-                                │
-                 ┌──────────────┴──────────────┐
-                 │                             │
-              BATCH                        TEMPS RÉEL
-                 │                             │
-      scripts de synchronisation            Redpanda
-                 │                             │
-              RustFS / S3          Spark Structured Streaming
-                 │                             │
-             Spark Batch                       │
-                 └──────────────┬──────────────┘
-                                ↓
-                         Apache Iceberg
-                                ↓
-                 Parquet + Metadata + Snapshots
-                                ↓
-                             RustFS
-                                ↓
-                         Cache / Streamlit
-                                ↓
-                         Dashboard / BI
+OpenCode
+   ↓
+Fichiers / logs
+   ↓
+Scripts de synchronisation
+   ↓
+RustFS / S3
+   ↓
+Apache Spark
+   ↓
+Transformations
+   ↓
+Apache Iceberg
+   ↓
+Iceberg Warehouse
+   ↓
+Parquet + Metadata + Snapshots
+   ↓
+Cache local
+   ↓
+Streamlit
+   ↓
+Dashboard / BI
 ```
 
 La documentation fonctionne en parallèle :
@@ -97,14 +98,6 @@ BigData/
 ├── sync-opencode-log.sh
 ├── sync-opencode-s3.sh
 ├── docker-compose.yml
-├── docker-compose.redpanda.yml
-├── redpanda_producer.py
-├── spark_redpanda_stream.py
-├── start-redpanda.sh
-├── stop-redpanda.sh
-├── status-redpanda.sh
-├── send-redpanda-test.sh
-├── test-redpanda-e2e.sh
 ├── start-all.sh
 ├── stop-all.sh
 ├── status-all.sh
@@ -281,105 +274,6 @@ Cette étape correspond au chargement des données brutes dans le stockage S3.
 
 ---
 
-## Redpanda
-
-Redpanda ajoute au projet une couche de **messagerie événementielle compatible Kafka**. Il sert à recevoir des événements en continu avant leur traitement par Spark Structured Streaming.
-
-Le topic utilisé est :
-
-```text
-opencode.logs
-```
-
-Les composants principaux sont :
-
-```text
-redpanda_producer.py
-spark_redpanda_stream.py
-docker-compose.redpanda.yml
-start-redpanda.sh
-stop-redpanda.sh
-status-redpanda.sh
-send-redpanda-test.sh
-test-redpanda-e2e.sh
-```
-
-La console Redpanda est disponible sur :
-
-```text
-http://localhost:8080
-```
-
-L'API Kafka est exposée sur :
-
-```text
-localhost:19092
-```
-
-<a id="streaming-temps-reel"></a>
-### Streaming temps réel
-
-Le flux temps réel est :
-
-```text
-OpenCode / événements
-        ↓
-     Redpanda
-        ↓
-Spark Structured Streaming 3.5.9
-        ↓
-   Apache Iceberg
-        ↓
-rustfs.opencode.logs_stream_stream
-        ↓
-Parquet + metadata + snapshots
-        ↓
-     RustFS / S3
-```
-
-Spark Structured Streaming utilise l'environnement :
-
-```text
-~/BigData/.venv-spark35
-```
-
-Les données de la table sont stockées sous :
-
-```text
-s3://opencode-data/spark-warehouse/opencode/logs_stream/
-```
-
-Redpanda est intégré aux scripts généraux du projet :
-
-```bash
-./start-all.sh
-./status-all.sh
-./stop-all.sh
-```
-
-Pour envoyer un message de test :
-
-```bash
-./send-redpanda-test.sh
-```
-
-Pour vérifier le flux complet **Redpanda → Spark → Iceberg → RustFS** :
-
-```bash
-./test-redpanda-e2e.sh
-```
-
-Le dashboard Streamlit contient également un panneau **Redpanda / Streaming temps réel** affichant l'état du broker, du producer, de Spark Streaming, le nombre de fichiers Parquet et les derniers messages du topic.
-
-| Service | Port | Adresse |
-|---|---:|---|
-| Console Redpanda | 8080 | `http://localhost:8080` |
-| Kafka API | 19092 | `localhost:19092` |
-| Schema Registry | 18081 | `http://localhost:18081` |
-| Admin API | 19644 | `http://localhost:19644` |
-
----
-
 ## Apache Spark
 
 Apache Spark est le moteur de traitement des données. Un moteur de traitement permet de lire des données, d'appliquer des opérations dessus puis de produire un résultat exploitable.
@@ -406,10 +300,9 @@ Spark peut notamment :
 
 Dans ce projet, Spark fonctionne localement sur la machine.
 
-Deux usages coexistent :
+Il n'est pas lancé en permanence.
 
-- **Spark Batch** est lancé à la demande pour les traitements et les actualisations Spark / Iceberg du dashboard ;
-- **Spark Structured Streaming 3.5.9** reste actif lorsque Redpanda est démarré afin de traiter les événements en temps réel.
+Il est utilisé lorsqu'un traitement ou une actualisation des données Spark / Iceberg est demandé.
 
 ### Configuration locale
 
@@ -423,8 +316,8 @@ shuffle.partitions     4 pour l'export du dashboard
 Dépendances principales utilisées :
 
 ```text
-org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.11.0
-org.apache.hadoop:hadoop-aws:3.3.4
+org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.11.0
+org.apache.hadoop:hadoop-aws:3.4.2
 ```
 
 Lors de la première exécution, Spark peut télécharger ces JAR depuis Maven.
@@ -476,7 +369,7 @@ Une table Iceberg peut être composée de plusieurs fichiers physiques tout en �
 Exemple de table utilisée dans le projet :
 
 ```text
-rustfs.opencode.logs_stream
+rustfs.opencode.logs
 ```
 
 Schéma :
@@ -498,7 +391,7 @@ Catalogue : rustfs
 Type      : HadoopCatalog
 Entrepôt  : s3a://opencode-data/spark-warehouse
 Namespace : rustfs.opencode
-Table     : rustfs.opencode.logs_stream
+Table     : rustfs.opencode.logs
 ```
 
 Le chemin `s3a://` permet à Hadoop et Spark d'utiliser le connecteur S3A.
@@ -522,7 +415,7 @@ Exemple de création SQL :
 ```sql
 CREATE NAMESPACE IF NOT EXISTS rustfs.opencode;
 
-CREATE TABLE IF NOT EXISTS rustfs.opencode.logs_stream (
+CREATE TABLE IF NOT EXISTS rustfs.opencode.logs (
     timestamp TIMESTAMP,
     session_id STRING,
     type STRING,
@@ -535,7 +428,7 @@ Lecture :
 
 ```sql
 SELECT *
-FROM rustfs.opencode.logs_stream
+FROM rustfs.opencode.logs
 ORDER BY timestamp DESC;
 ```
 
@@ -543,7 +436,7 @@ Historique :
 
 ```sql
 SELECT committed_at, snapshot_id, operation
-FROM rustfs.opencode.logs_stream.snapshots
+FROM rustfs.opencode.logs.snapshots
 ORDER BY committed_at DESC;
 ```
 
@@ -905,14 +798,15 @@ Il démarre notamment :
 - l'environnement Python ;
 - RustFS ;
 - OpenCode Serve ;
-- la synchronisation des logs ;
-- la synchronisation des fichiers ;
+- la synchronisation des logs et des fichiers ;
 - Streamlit ;
 - Docsify ;
+- l'inventaire RustFS en arrière-plan ;
 - Redpanda et sa console ;
-- le producer Redpanda ;
-- Spark Structured Streaming ;
-- l'inventaire RustFS en arrière-plan.
+- les topics temps réel `opencode.logs.arroyo2` et `opencode.processed.arroyo2` ;
+- le producteur `redpanda_producer.py` ;
+- Arroyo Cluster ;
+- Spark Structured Streaming 3.5.9 vers Iceberg.
 
 Une fois le projet démarré :
 
@@ -931,9 +825,15 @@ http://localhost:9001
 
 Redpanda Console :
 http://localhost:8080
+
+Kafka API :
+127.0.0.1:19092
+
+Arroyo :
+http://localhost:5115
 ```
 
-Spark Batch reste utilisé à la demande. Spark Structured Streaming reste actif tant que Redpanda est démarré.
+Le démarrage respecte l'ordre de dépendance du flux temps réel : Redpanda est lancé avant Arroyo et Spark, puis le script vérifie que Kafka répond sur `127.0.0.1:19092`.
 
 ---
 
@@ -962,9 +862,12 @@ Il arrête notamment :
 - Docsify ;
 - OpenCode ;
 - les scripts de synchronisation ;
-- les traitements Spark éventuels ;
+- le producteur Redpanda ;
+- Spark Structured Streaming ;
+- Arroyo Cluster et ses workers ;
+- Redpanda et sa console ;
 - l'inventaire RustFS ;
-- les services prévus par le script.
+- les autres services prévus par le script.
 
 ---
 
@@ -987,9 +890,9 @@ cd ~/BigData
 ./status-all.sh
 ```
 
-Spark Batch peut être inactif sans que cela représente une erreur.
+Le script de statut doit permettre de vérifier séparément RustFS, Redpanda, Arroyo, Spark Streaming, Streamlit et les autres services du projet.
 
-En revanche, lorsque Redpanda est démarré, Spark Structured Streaming doit apparaître actif dans `status-all.sh`.
+Pour le flux temps réel complet, Redpanda, Arroyo et Spark Structured Streaming doivent être actifs en même temps.
 
 ---
 
@@ -1041,20 +944,6 @@ aws --profile rustfs \
   s3 ls s3://opencode-data/
 ```
 
-## Tester le streaming Redpanda
-
-```bash
-cd ~/BigData
-./send-redpanda-test.sh
-```
-
-## Tester le flux temps réel complet
-
-```bash
-cd ~/BigData
-./test-redpanda-e2e.sh
-```
-
 ## Activer l'environnement Python
 
 ```bash
@@ -1074,10 +963,11 @@ source .venv/bin/activate
 | Streamlit | 8501 | `http://localhost:8501` |
 | RustFS API S3 | 9000 | `http://localhost:9000` |
 | RustFS interface | 9001 | `http://localhost:9001` |
-| Console Redpanda | 8080 | `http://localhost:8080` |
-| Kafka API Redpanda | 19092 | `localhost:19092` |
-| Schema Registry Redpanda | 18081 | `http://localhost:18081` |
-| Admin API Redpanda | 19644 | `http://localhost:19644` |
+| Redpanda Console | 8080 | `http://localhost:8080` |
+| Kafka API | 19092 | `127.0.0.1:19092` |
+| Schema Registry | 18081 | `http://localhost:18081` |
+| Redpanda Admin API | 19644 | `http://localhost:19644` |
+| Arroyo API / Console | 5115 | `http://localhost:5115` |
 
 ---
 
@@ -1504,7 +1394,7 @@ Dans l'architecture actuelle, aucune base de restitution supplémentaire n'est n
 ---
 
 <a id="architecture-finale"></a>
-# 16. Architecture finale
+# 14. Architecture finale
 
 ```text
                          SOURCES / OpenCode
@@ -1514,18 +1404,25 @@ Dans l'architecture actuelle, aucune base de restitution supplémentaire n'est n
               BATCH                        TEMPS RÉEL
                  │                             │
               RustFS                       Redpanda
-                 │                             │
-            Spark Batch            Spark Structured Streaming
-                 │                             │
-                 └──────────────┬──────────────┘
-                                │
-                           Apache Iceberg
-                                │
-                       Parquet + metadata
-                                │
-                              RustFS
-                                │
-                            Streamlit
+                 │                  opencode.logs.arroyo2
+            Spark Batch                       │
+                 │                          Arroyo
+                 │                    ┌────────┴────────┐
+                 │                    │                 │
+                 │             RustFS / Parquet      Redpanda
+                 │          arroyo/processed/   opencode.processed.arroyo2
+                 │                                      │
+                 │                         Spark Structured Streaming
+                 │                                      │
+                 └──────────────────┬───────────────────┘
+                                    │
+                               Apache Iceberg
+                                    │
+                           Parquet + metadata
+                                    │
+                                  RustFS
+                                    │
+                                Streamlit
 ```
 
 Docsify reste indépendant du traitement des données et sert à présenter la documentation.
@@ -1539,29 +1436,31 @@ Docsify reste indépendant du traitement des données et sert à présenter la d
 ```text
 1. OpenCode crée ou modifie une donnée
                 ↓
-2. La donnée est présente dans le projet
+2. Les scripts batch peuvent synchroniser les fichiers vers RustFS
                 ↓
-3. Un script la synchronise vers RustFS
+3. Pour le temps réel, `redpanda_producer.py` publie les nouvelles lignes dans `opencode.logs.arroyo2`
                 ↓
-4. RustFS la stocke dans S3
+4. Arroyo consomme ce topic avec un parallélisme de 3
                 ↓
-5. Spark lit les données
+5. Arroyo écrit une branche en Parquet dans `s3://opencode-data/arroyo/processed/`
                 ↓
-6. Spark les transforme
+6. Arroyo republie aussi les événements transformés dans `opencode.processed.arroyo2`
                 ↓
-7. Spark écrit les données dans Iceberg
+7. Spark Structured Streaming consomme `opencode.processed.arroyo2`
                 ↓
-8. Iceberg organise les tables
+8. Spark parse le JSON et convertit le timestamp
                 ↓
-9. Le warehouse stocke Parquet et les métadonnées
+9. Spark écrit les données dans `rustfs.opencode.logs_stream`
                 ↓
-10. Iceberg conserve les snapshots et les transactions ACID
+10. Iceberg organise la table, les métadonnées et les snapshots
                 ↓
-11. Spark calcule les statistiques du dashboard
+11. RustFS conserve les fichiers Parquet et le warehouse Iceberg
                 ↓
-12. Les résultats sont placés dans le cache local
+12. Spark calcule les statistiques nécessaires au dashboard
                 ↓
-13. Streamlit affiche les résultats
+13. Les résultats sont placés dans le cache local
+                ↓
+14. Streamlit affiche les résultats
 ```
 
 Docsify reste indépendant du flux de données :
@@ -1586,11 +1485,12 @@ Documentation web
 | Docker | Exécute RustFS dans un conteneur |
 | Docker Compose | Configure et démarre RustFS |
 | RustFS | Stocke les données via S3 |
+| Redpanda | Broker Kafka-compatible utilisé pour le streaming temps réel |
+| Arroyo | Moteur de traitement streaming entre Redpanda et les sinks Kafka / Parquet |
 | AWS CLI | Communique avec RustFS |
 | Scripts de synchronisation | Chargent les fichiers dans S3 |
 | Apache Spark | Lit, transforme et analyse les données |
-| Redpanda | Transporte les événements en temps réel via une API compatible Kafka |
-| Spark Structured Streaming | Consomme les événements Redpanda et les écrit en continu dans Iceberg |
+| Spark Structured Streaming | Consomme `opencode.processed.arroyo2` et alimente Iceberg en continu |
 | PySpark | Permet d'utiliser Spark avec Python |
 | Apache Iceberg | Organise et versionne les tables |
 | Iceberg Warehouse | Zone S3 contenant les tables Iceberg |
@@ -1665,7 +1565,7 @@ Vérifier :
 ```text
 Bucket    : opencode-data
 Entrepôt  : s3a://opencode-data/spark-warehouse
-Table     : rustfs.opencode.logs_stream
+Table     : rustfs.opencode.logs
 ```
 
 ---
@@ -1682,6 +1582,67 @@ rm -f ~/.local/state/bigdata/dashboard_cache/*.json
 ```
 
 Cette opération ne supprime aucune donnée dans RustFS.
+
+---
+
+## Kafka / Redpanda ne répond pas sur le port 19092
+
+Vérifier :
+
+```bash
+nc -vz 127.0.0.1 19092
+docker ps --filter name=redpanda-0
+```
+
+Si nécessaire :
+
+```bash
+cd ~/BigData
+./start-redpanda.sh
+```
+
+---
+
+## Arroyo ne reçoit aucun message
+
+Vérifier que Redpanda est démarré avant Arroyo et que les topics sont visibles depuis le listener externe :
+
+```bash
+source ~/BigData/.venv-spark35/bin/activate
+python - <<'PY'
+from confluent_kafka.admin import AdminClient
+a = AdminClient({"bootstrap.servers": "127.0.0.1:19092"})
+for name in sorted(a.list_topics(timeout=5).topics):
+    print(name)
+PY
+```
+
+Les topics utilisés par la chaîne validée sont :
+
+```text
+opencode.logs.arroyo2
+opencode.processed.arroyo2
+```
+
+---
+
+## Vérifier les fichiers Parquet produits par Arroyo
+
+```bash
+aws --profile rustfs \
+  --endpoint-url http://localhost:9000 \
+  s3 ls s3://opencode-data/arroyo/processed/ --recursive
+```
+
+---
+
+## Vérifier les logs des nouveaux services
+
+```bash
+tail -100 ~/.local/state/bigdata/redpanda-producer.log
+tail -100 ~/.local/state/bigdata/arroyo-cluster.log
+tail -100 ~/.local/state/bigdata/spark-redpanda-stream.log
+```
 
 ---
 
@@ -1706,6 +1667,146 @@ dans le navigateur.
 
 ---
 
+<a id="redpanda"></a>
+# 20. Redpanda, Arroyo et streaming temps réel
+
+La branche temps réel du projet repose désormais sur **Redpanda + Arroyo + Spark Structured Streaming**. Le broker Kafka externe est accessible sur `127.0.0.1:19092`.
+
+Les topics principaux validés sont :
+
+```text
+opencode.logs.arroyo2
+opencode.processed.arroyo2
+```
+
+Le choix des topics suffixés `.arroyo2` vient du fait qu'ils ont été créés explicitement via le listener externe `127.0.0.1:19092`, qui est aussi celui utilisé par Arroyo et Spark.
+
+<a id="streaming-temps-reel"></a>
+## Chaîne temps réel complète
+
+```text
+OpenCode / logs
+      ↓
+redpanda_producer.py
+      ↓
+Redpanda : opencode.logs.arroyo2
+      ↓
+Arroyo (parallelism = 3)
+      ├──────────────→ RustFS / Parquet
+      │                s3://opencode-data/arroyo/processed/
+      │
+      └──────────────→ Redpanda : opencode.processed.arroyo2
+                               ↓
+                    Spark Structured Streaming 3.5.9
+                               ↓
+                     Apache Iceberg
+                     rustfs.opencode.logs_stream
+                               ↓
+                         RustFS / S3
+```
+
+Arroyo est lancé en mode **cluster local** et son interface est disponible sur :
+
+```text
+http://localhost:5115
+```
+
+La source et le sink Kafka d'Arroyo ont été validés avec un schéma JSON contenant :
+
+```text
+content
+session_id
+source_file
+timestamp
+type
+```
+
+Le pipeline Kafka validé dans Arroyo réalise le passage :
+
+```text
+opencode.logs.arroyo2
+        ↓
+opencode.processed.arroyo2
+```
+
+En parallèle, un sink filesystem Arroyo écrit des fichiers Parquet compressés dans :
+
+```text
+s3://opencode-data/arroyo/processed/
+```
+
+La présence des fichiers peut être vérifiée avec :
+
+```bash
+aws --profile rustfs \
+  --endpoint-url http://localhost:9000 \
+  s3 ls s3://opencode-data/arroyo/processed/ --recursive
+```
+
+Spark Structured Streaming utilise l'environnement :
+
+```text
+~/BigData/.venv-spark35
+```
+
+et consomme désormais :
+
+```text
+opencode.processed.arroyo2
+```
+
+pour écrire dans :
+
+```text
+rustfs.opencode.logs_stream
+```
+
+Le checkpoint Spark est stocké dans :
+
+```text
+~/.local/state/bigdata/spark-redpanda-checkpoint
+```
+
+Lors d'un changement de topic source, ce checkpoint doit être sauvegardé ou réinitialisé afin d'éviter de réutiliser des offsets associés à une ancienne source.
+
+## Démarrage automatique
+
+`start-all.sh` démarre maintenant la pile temps réel dans l'ordre suivant :
+
+```text
+Redpanda
+   ↓
+création / vérification des topics .arroyo2
+   ↓
+redpanda_producer.py
+   ↓
+Arroyo Cluster
+   ↓
+Spark Structured Streaming
+```
+
+Les logs principaux sont :
+
+```text
+~/.local/state/bigdata/redpanda-producer.log
+~/.local/state/bigdata/arroyo-cluster.log
+~/.local/state/bigdata/spark-redpanda-stream.log
+```
+
+`stop-all.sh` arrête également Spark Streaming, Arroyo Cluster, le producteur Redpanda puis Redpanda.
+
+## Ports temps réel
+
+| Service | Port | Adresse |
+|---|---:|---|
+| Console Redpanda | 8080 | `http://localhost:8080` |
+| Kafka API | 19092 | `127.0.0.1:19092` |
+| Schema Registry | 18081 | `http://localhost:18081` |
+| Admin API Redpanda | 19644 | `http://localhost:19644` |
+| Arroyo API / Console | 5115 | `http://localhost:5115` |
+
+---
+
 # Conclusion
 
 Ce projet met en place un **mini Data Lake local**.
@@ -1715,9 +1816,11 @@ Le fonctionnement peut être résumé simplement :
 ```text
 OpenCode produit les données.
 
-Les scripts les chargent dans RustFS / S3.
+Les scripts batch les chargent dans RustFS / S3.
 
-Spark les lit et les transforme.
+Pour le temps réel, Redpanda reçoit les événements, Arroyo les traite en parallèle et les écrit à la fois dans RustFS/Parquet et dans un topic Kafka de sortie.
+
+Spark Structured Streaming consomme ensuite le topic traité et alimente Iceberg.
 
 Iceberg organise les données en tables.
 
@@ -1755,3 +1858,607 @@ Warehouse
    ↓
 Streamlit / BI
 ```
+
+---
+
+<a id="arroyo-streaming"></a>
+
+# 20. Arroyo et nouvelle architecture temps réel
+
+Le projet utilise maintenant Arroyo comme moteur de traitement streaming entre Redpanda et Spark Structured Streaming.
+
+Le flux temps réel est désormais :
+
+    OpenCode / logs
+          ↓
+    redpanda_producer.py
+          ↓
+    Redpanda
+    opencode.logs.arroyo2
+          ↓
+        Arroyo
+       ↙      ↘
+    RustFS     Redpanda
+    Parquet    opencode.processed.arroyo2
+                     ↓
+              Spark Structured Streaming
+                     ↓
+                  Iceberg
+                     ↓
+                  RustFS
+
+## Redpanda
+
+Redpanda fournit la couche de streaming compatible Kafka.
+
+Broker Kafka :
+
+    127.0.0.1:19092
+
+Console Redpanda :
+
+    http://localhost:8080
+
+Les deux topics utilisés par le nouveau pipeline sont :
+
+    opencode.logs.arroyo2
+    opencode.processed.arroyo2
+
+Le topic `opencode.logs.arroyo2` reçoit les événements provenant des logs du projet.
+
+Le topic `opencode.processed.arroyo2` reçoit les événements ayant été traités par Arroyo.
+
+## Arroyo
+
+Arroyo est utilisé comme moteur de traitement temps réel.
+
+Interface :
+
+    http://localhost:5115
+
+Le pipeline Arroyo lit :
+
+    opencode.logs.arroyo2
+
+et écrit vers deux destinations :
+
+    Arroyo
+      ├── RustFS / Parquet
+      └── Redpanda / opencode.processed.arroyo2
+
+Les fichiers Parquet générés par Arroyo sont stockés dans :
+
+    s3://opencode-data/arroyo/processed/
+
+La présence de fichiers `.parquet` dans ce dossier valide la branche Arroyo vers RustFS.
+
+## Spark Structured Streaming
+
+Spark Structured Streaming consomme maintenant le topic :
+
+    opencode.processed.arroyo2
+
+Il transforme les messages JSON puis les écrit dans Apache Iceberg.
+
+Table cible :
+
+    rustfs.opencode.logs_stream
+
+Le flux est :
+
+    opencode.processed.arroyo2
+              ↓
+    Spark Structured Streaming
+              ↓
+           Iceberg
+              ↓
+    rustfs.opencode.logs_stream
+              ↓
+           RustFS
+
+L'environnement Python utilisé pour Spark Streaming est :
+
+    ~/BigData/.venv-spark35
+
+## Démarrage automatique
+
+Le script :
+
+    ./start-all.sh
+
+démarre maintenant également :
+
+- Redpanda ;
+- les topics `opencode.logs.arroyo2` et `opencode.processed.arroyo2` ;
+- `redpanda_producer.py` ;
+- Arroyo Cluster ;
+- Spark Structured Streaming ;
+- la connexion Spark vers Iceberg / RustFS.
+
+La commande principale reste :
+
+    cd ~/BigData
+    ./start-all.sh
+
+## Arrêt automatique
+
+Le script :
+
+    ./stop-all.sh
+
+arrête également :
+
+- Spark Structured Streaming ;
+- Arroyo Cluster ;
+- le producteur Redpanda ;
+- Redpanda.
+
+## Logs
+
+Les principaux fichiers de logs du streaming sont :
+
+    ~/.local/state/bigdata/redpanda-producer.log
+    ~/.local/state/bigdata/arroyo-cluster.log
+    ~/.local/state/bigdata/spark-redpanda-stream.log
+
+## Ports
+
+| Service | Port | Adresse |
+|---|---:|---|
+| Docsify | 3000 | http://localhost:3000 |
+| Arroyo | 5115 | http://localhost:5115 |
+| Redpanda Console | 8080 | http://localhost:8080 |
+| Streamlit | 8501 | http://localhost:8501 |
+| RustFS API | 9000 | http://localhost:9000 |
+| RustFS Console | 9001 | http://localhost:9001 |
+| Schema Registry | 18081 | http://localhost:18081 |
+| Kafka | 19092 | 127.0.0.1:19092 |
+| Redpanda Admin API | 19644 | http://localhost:19644 |
+
+## Architecture finale mise à jour
+
+Le projet possède maintenant deux branches complémentaires :
+
+    SOURCES / OpenCode
+            │
+       ┌────┴─────┐
+       │          │
+     BATCH     TEMPS RÉEL
+       │          │
+     RustFS     Redpanda
+       │          │
+    Spark       Arroyo
+       │       ↙     ↘
+       │   RustFS    Redpanda
+       │   Parquet      │
+       │                ↓
+       │       Spark Structured Streaming
+       │                │
+       └────────┬───────┘
+                ↓
+              Iceberg
+                ↓
+         Parquet + metadata
+                ↓
+              RustFS
+                ↓
+        Cache / Streamlit
+
+Le rôle des principaux composants est donc :
+
+- RustFS stocke les données ;
+- Redpanda transporte les événements temps réel ;
+- Arroyo traite les événements en streaming ;
+- Spark traite les données batch et streaming ;
+- Iceberg organise les données sous forme de tables ;
+- Parquet constitue le format de stockage ;
+- Streamlit restitue les résultats.
+
+
+<!-- HA-OFFSETS-START -->
+
+---
+
+# 21. Haute disponibilité Redpanda et suivi des offsets
+
+## Cluster Redpanda haute disponibilité
+
+La couche de streaming utilise maintenant trois brokers Redpanda.
+
+    Broker 0 : 127.0.0.1:19092
+    Broker 1 : 127.0.0.1:29092
+    Broker 2 : 127.0.0.1:39092
+
+Les clients utilisent les trois adresses comme bootstrap servers :
+
+    127.0.0.1:19092,127.0.0.1:29092,127.0.0.1:39092
+
+Les topics principaux sont :
+
+    opencode.logs.arroyo2
+    opencode.processed.arroyo2
+    opencode.offsets.arroyo2
+
+Les topics sont partitionnés en trois partitions et utilisent une réplication sur les trois brokers.
+
+L'architecture logique est :
+
+    OpenCode / Pi.dev
+           |
+           | livraison
+           v
+      Partition Leader
+           |
+        acks=all
+       /    |    \
+      v     v     v
+    Broker Broker Broker
+      0      1      2
+
+Le producteur utilise `acks=all`.
+
+Cela permet d'attendre la confirmation du cluster avant de considérer une écriture comme réussie.
+
+La réplication permet de disposer de plusieurs copies des partitions sur les brokers.
+
+## Partitions
+
+Le flux principal utilise :
+
+    opencode.logs.arroyo2
+
+avec trois partitions :
+
+    Partition 0
+    Partition 1
+    Partition 2
+
+Arroyo peut ainsi traiter plusieurs partitions en parallèle.
+
+Le pipeline principal utilise un parallélisme de 3.
+
+## Arroyo
+
+Arroyo utilise le profil Kafka :
+
+    redpanda-ha
+
+avec les trois brokers Redpanda.
+
+Le flux principal est :
+
+    opencode.logs.arroyo2
+            |
+            v
+          Arroyo
+         /      \
+        v        v
+     RustFS    Redpanda
+     Parquet   opencode.processed.arroyo2
+                    |
+                    v
+             Spark Structured Streaming
+                    |
+                    v
+                 Iceberg
+                    |
+                    v
+                 RustFS
+
+Arroyo réalise également des opérations ETL, par exemple :
+
+- lecture du flux ;
+- filtrage des messages ;
+- suppression des contenus vides ;
+- nettoyage des contenus ;
+- sélection des événements `opencode_log` ;
+- transmission vers les sinks.
+
+## Suivi des offsets
+
+Un mécanisme de traçage permet de savoir jusqu'où Arroyo est arrivé dans la lecture de chaque partition.
+
+Le topic utilisé est :
+
+    opencode.offsets.arroyo2
+
+Pour chaque message, le pipeline de traçage conserve notamment :
+
+    source_partition
+    source_offset
+    source_topic
+    timestamp
+
+Le script :
+
+    offset_monitor.py
+
+compare :
+
+    dernier offset traité par Arroyo
+
+avec :
+
+    dernier offset disponible dans Redpanda
+
+Le lag est calculé ainsi :
+
+    lag = offset Redpanda - offset Arroyo
+
+Exemple :
+
+    PARTITION   ARROYO   REDPANDA   LAG   ETAT
+    0           1        1          0     OK
+    1           0        0          0     OK
+    2           0        0          0     OK
+
+Lorsque le lag vaut zéro, Arroyo est à jour sur la partition.
+
+Le suivi peut être lancé avec :
+
+    cd ~/BigData
+    source .venv-spark35/bin/activate
+    python offset_monitor.py
+
+Pour suivre les offsets en continu :
+
+    watch -n 2 python offset_monitor.py
+
+## Architecture complète temps réel
+
+    OpenCode / Pi.dev
+            |
+            v
+       Producteur
+        acks=all
+            |
+            v
+     Redpanda HA x3
+      P0 | P1 | P2
+            |
+            v
+          Arroyo
+       ETL + offsets
+        /         \
+       v           v
+    RustFS       Redpanda
+    Parquet      processed.arroyo2
+                     |
+                     v
+              Spark Streaming
+                     |
+                     v
+                  Iceberg
+                     |
+                     v
+                RustFS / S3
+                     |
+                     v
+                 Streamlit
+
+En parallèle :
+
+    Redpanda
+       |
+       v
+    Prometheus
+       |
+       v
+     Grafana
+
+## Démarrage
+
+La commande principale reste :
+
+    cd ~/BigData
+    ./start-all.sh
+
+Elle démarre notamment :
+
+- RustFS ;
+- Redpanda HA ;
+- les trois brokers Kafka ;
+- le producteur ;
+- Arroyo Cluster ;
+- Spark Structured Streaming ;
+- Streamlit ;
+- Docsify ;
+- Prometheus et Grafana si leur fichier Compose est présent.
+
+## Arrêt
+
+La commande :
+
+    ./stop-all.sh
+
+arrête les traitements et services sans supprimer les volumes Redpanda.
+
+Les données persistantes sont donc conservées entre deux démarrages.
+
+## Interfaces principales
+
+    Docsify          http://localhost:3000
+    Grafana          http://localhost:3001
+    Arroyo           http://localhost:5115
+    Redpanda Console http://localhost:8080
+    Streamlit        http://localhost:8501
+    RustFS API       http://localhost:9000
+    RustFS Console   http://localhost:9001
+    Prometheus       http://localhost:9090
+
+<!-- HA-OFFSETS-END -->
+
+<!-- LLM-METRICS-START -->
+
+---
+
+# 21. Métriques LLM
+
+Une couche d'observabilité LLM a été ajoutée au projet.
+
+Le flux est :
+
+    OpenCode / Pi.dev
+            ↓
+    logs locaux
+            ↓
+    llm_metrics_producer.py
+            ↓
+    Redpanda
+    opencode.llm.metrics
+            ↓
+    Streamlit
+    🧠 Métriques LLM
+
+## Topic
+
+Le topic utilisé est :
+
+    opencode.llm.metrics
+
+Il utilise :
+
+    3 partitions
+    3 replicas
+
+Le producteur utilise les trois brokers Redpanda :
+
+    127.0.0.1:19092
+    127.0.0.1:29092
+    127.0.0.1:39092
+
+avec :
+
+    acks=all
+
+## Métriques collectées
+
+Le script :
+
+    llm_metrics_producer.py
+
+surveille les logs dans :
+
+    ~/BigData/logs
+
+Il produit notamment :
+
+    timestamp
+    session_id
+    source_file
+    model
+    temperature
+    input_tokens
+    output_tokens
+    total_tokens
+    estimated_tokens
+    word_count
+    char_count
+    latency_ms
+    token_source
+
+## Tokens réels et estimés
+
+Quand les informations sont réellement fournies par la source :
+
+    input_tokens
+    output_tokens
+    total_tokens
+
+alors :
+
+    token_source = real
+
+Si les tokens ne sont pas présents dans les logs, une estimation locale est calculée :
+
+    estimated_tokens
+
+et :
+
+    token_source = estimated_only
+
+Les tokens estimés restent donc distincts des vrais tokens.
+
+## Température
+
+La température est récupérée uniquement lorsqu'elle est réellement présente dans les logs.
+
+Si elle n'est pas disponible, sa valeur reste vide.
+
+## Longueur des réponses
+
+Deux métriques sont calculées localement :
+
+    word_count
+    char_count
+
+Elles permettent d'analyser la longueur des réponses indépendamment des tokens.
+
+## Latence
+
+Lorsque l'information est disponible :
+
+    latency_ms
+
+permet de mesurer le temps de génération.
+
+## Test validé
+
+Un événement de test a été envoyé avec :
+
+    model          = gpt-test
+    temperature    = 0.7
+    input_tokens   = 150
+    output_tokens  = 60
+    total_tokens   = 210
+    estimated_tokens = 18
+    word_count     = 13
+    char_count     = 71
+    latency_ms     = 920
+    token_source   = real
+
+Le message a été correctement enregistré dans :
+
+    opencode.llm.metrics
+
+avec une partition et un offset Redpanda.
+
+## Vérification
+
+Consommer un message :
+
+    docker exec redpanda-0 rpk topic consume opencode.llm.metrics -n 1
+
+Vérifier le producteur :
+
+    pgrep -af llm_metrics_producer.py
+
+Consulter son log :
+
+    cat ~/.local/state/bigdata/llm-metrics.log
+
+## Streamlit
+
+Une page supplémentaire est disponible :
+
+    🧠 Métriques LLM
+
+Le module utilisé est :
+
+    llm_metrics_dashboard.py
+
+Il affiche notamment :
+
+    Output tokens réels
+    Tokens estimés
+    Nombre de mots
+    Nombre d'événements
+    Température
+    Modèle
+    Latence
+    Dernières métriques reçues
+
+Cette couche complète l'observabilité existante des brokers,
+des offsets et du consumer lag.
+
+<!-- LLM-METRICS-END -->

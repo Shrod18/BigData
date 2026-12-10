@@ -1,0 +1,36 @@
+===== BENCHMARK DIAGNOSTIC =====
+Fri Oct 16 11:00:11 CEST 2026
+
+===== MODELE DU DASHBOARD =====
+17:DEFAULT_MODEL = "openrouter/nvidia/nemotron-3.5-lightning:free"
+257:        value=DEFAULT_MODEL,
+
+===== COMMANDES =====
+/home/pauline/.opencode/bin/opencode
+/home/pauline/.local/bin/pi
+1.18.31
+1.3.0
+
+===== CLE OPENROUTER DANS CE TERMINAL =====
+Présente : True
+Format sk-or- : True
+
+===== CLE OPENROUTER DANS STREAMLIT =====
+PID Streamlit : 49249
+OPENROUTER_API_KEY présente dans Streamlit : OUI
+
+===== AUTH PI =====
+{"status":"ready","provider":"openrouter","authType":"api_key"}
+
+===== TEST PI SIMPLE - 60s =====
+
+Code retour Pi : 124
+
+===== TEST OPENCODE SIMPLE - 60s =====
+[0m
+> build · nvidia/nemotron-3.5-lightning:free
+[0m
+
+Code retour OpenCode : 124
+
+===== FIN =====

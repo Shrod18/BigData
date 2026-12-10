@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+
+  - name: opencode
+    schema: opencode
+
+    tables:
+
+      - name: logs_stream
+        description: >
+          Logs OpenCode ingérés via Redpanda puis Spark
+          et stockés dans Apache Iceberg sur RustFS.

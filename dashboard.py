@@ -8,6 +8,10 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from opencode_dashboard import render_opencode_dashboard
+from agents_dashboard import render_agents_dashboard
+from llm_metrics_dashboard import render_llm_metrics
+from offsets_dashboard import render_offsets_dashboard
 
 
 # ============================================================
@@ -428,7 +432,9 @@ page = st.sidebar.radio(
         "📦 Stockage S3",
         "🧊 Iceberg",
         "⚡ Spark",
-        "🤖 OpenCode"
+        "📡 Temps réel",
+        "🧠 Métriques LLM",
+        "🤖 Agents IA"
     ]
 )
 
@@ -851,7 +857,7 @@ if page == "🏠 Vue générale":
     RustFS S3                  Redpanda
         │                         │
         ▼                         ▼
-Apache Spark         Spark Structured Streaming
+  Apache Spark         Spark Structured Streaming
         │                         │
         └────────────┬────────────┘
                      ▼
@@ -869,6 +875,20 @@ Apache Spark         Spark Structured Streaming
                      │
                      ▼
                  Streamlit
+
+
+
+          Développement du projet
+                     │
+          ┌──────────┴──────────┐
+          │                     │
+       OpenCode                 Pi
+          │                     │
+          └──────────┬──────────┘
+                     │
+                 ~/BigData
+                     │
+                  AGENTS.md
 """
     )
 
@@ -1392,153 +1412,14 @@ ORDER BY nombre DESC
 # OPENCODE
 # ============================================================
 
-elif page == "🤖 OpenCode":
+elif page == "📡 Temps réel":
+    render_offsets_dashboard()
 
-    st.header(
-        "🤖 OpenCode"
-    )
+elif page == "🧠 Métriques LLM":
+    render_llm_metrics()
 
-
-    logs_df = load_csv(
-        str(
-            RUSTFS_LOGS_FILE
-        )
-    )
-
-
-    if logs_df.empty:
-
-        st.info(
-            "Aucun log OpenCode dans le cache."
-        )
-
-
-    else:
-
-        c1, c2 = (
-            st.columns(2)
-        )
-
-
-        c1.metric(
-            "Logs",
-            rustfs_summary.get(
-                "logs_count",
-                len(
-                    logs_df
-                )
-            )
-        )
-
-
-        if (
-            "Taille_octets"
-            in logs_df.columns
-        ):
-
-            c2.metric(
-                "Volume des 1000 derniers",
-                human_size(
-                    logs_df[
-                        "Taille_octets"
-                    ].sum()
-                )
-            )
-
-
-        logs_df[
-            "Dernière modification"
-        ] = pd.to_datetime(
-            logs_df[
-                "Dernière modification"
-            ]
-        )
-
-
-        graph = (
-            logs_df.copy()
-        )
-
-
-        graph[
-            "Jour"
-        ] = (
-            graph[
-                "Dernière modification"
-            ]
-            .dt.date
-        )
-
-
-        graph = (
-            graph
-            .groupby(
-                "Jour"
-            )
-            .size()
-            .rename(
-                "Logs"
-            )
-        )
-
-
-        st.subheader(
-            "Activité OpenCode"
-        )
-
-
-        st.bar_chart(
-            graph
-        )
-
-
-        st.subheader(
-            "📜 Derniers logs"
-        )
-
-
-        logs_df[
-            "Taille"
-        ] = (
-            logs_df[
-                "Taille_octets"
-            ]
-            .apply(
-                human_size
-            )
-        )
-
-
-        st.dataframe(
-            logs_df[
-                [
-                    "Fichier",
-                    "Taille",
-                    "Dernière modification"
-                ]
-            ]
-            .head(
-                200
-            ),
-
-            use_container_width=True,
-
-            hide_index=True
-        )
-
-
-# ============================================================
-# FOOTER
-# ============================================================
-
-st.divider()
-
-
-st.caption(
-    "Big Data Control Center • "
-    f"{datetime.now().strftime('%d/%m/%Y %H:%M:%S')}"
-)
-
+elif page == "🤖 Agents IA":
+    render_agents_dashboard()
 
 # --- REDPANDA DASHBOARD START ---
 try:

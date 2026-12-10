@@ -1,0 +1,26 @@
+CREATE TABLE opencode_source (
+    value TEXT
+) WITH (
+    connector = 'kafka',
+    type = 'source',
+    format = 'raw_string',
+    bootstrap_servers = '127.0.0.1:19092',
+    topic = 'opencode.logs',
+    'source.offset' = 'latest',
+    'source.read_mode' = 'read_uncommitted'
+);
+
+CREATE TABLE processed_kafka (
+    value TEXT
+) WITH (
+    connector = 'kafka',
+    type = 'sink',
+    format = 'raw_string',
+    bootstrap_servers = '127.0.0.1:19092',
+    topic = 'opencode.processed',
+    'sink.commit_mode' = 'at_least_once'
+);
+
+INSERT INTO processed_kafka
+SELECT value
+FROM opencode_source;

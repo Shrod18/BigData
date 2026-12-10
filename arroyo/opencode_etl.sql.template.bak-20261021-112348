@@ -1,0 +1,105 @@
+-- Pipeline Arroyo du projet BigData
+--
+-- Redpanda opencode.logs
+--        ↓
+--      Arroyo
+--   filtre / tri
+--   ↙         ↘
+-- RustFS     Redpanda opencode.processed
+-- Parquet        ↓
+--             Spark / Iceberg (étape suivante)
+--
+-- Les champs kafka_partition et kafka_offset permettent de visualiser
+-- le mécanisme partitions + offsets du schéma de cours.
+
+CREATE TABLE opencode_source (
+    timestamp TEXT,
+    session_id TEXT,
+    type TEXT,
+    content TEXT,
+    source_file TEXT,
+    kafka_offset BIGINT METADATA FROM 'offset_id',
+    kafka_partition INT METADATA FROM 'partition',
+    kafka_topic TEXT METADATA FROM 'topic'
+) WITH (
+    connector = 'kafka',
+    type = 'source',
+    format = 'json',
+    bootstrap_servers = 'localhost:19092',
+    topic = 'opencode.logs',
+    'source.offset' = 'latest',
+    'source.read_mode' = 'read_committed',
+    'source.group_id' = 'arroyo-bigdata',
+    bad_data = 'drop'
+);
+
+CREATE TABLE rustfs_processed (
+    timestamp TEXT,
+    session_id TEXT,
+    type TEXT,
+    content TEXT,
+    source_file TEXT,
+    kafka_offset BIGINT,
+    kafka_partition INT,
+    kafka_topic TEXT
+) WITH (
+    connector = 'filesystem',
+    type = 'sink',
+    path = 's3::http://127.0.0.1:9000/opencode-data/arroyo/processed',
+    format = 'parquet',
+    'storage.aws_region' = 'us-east-1',
+    'storage.aws_access_key_id' = '__RUSTFS_ACCESS_KEY__',
+    'storage.aws_secret_access_key' = '__RUSTFS_SECRET_KEY__',
+    'parquet.compression' = 'zstd',
+    'rolling_policy.interval' = interval '30 seconds'
+);
+
+CREATE TABLE processed_kafka (
+    timestamp TEXT,
+    session_id TEXT,
+    type TEXT,
+    content TEXT,
+    source_file TEXT,
+    kafka_offset BIGINT,
+    kafka_partition INT,
+    kafka_topic TEXT
+) WITH (
+    connector = 'kafka',
+    type = 'sink',
+    format = 'json',
+    bootstrap_servers = 'localhost:19092',
+    topic = 'opencode.processed',
+    'sink.commit_mode' = 'exactly_once'
+);
+
+INSERT INTO rustfs_processed
+SELECT
+    timestamp,
+    session_id,
+    type,
+    content,
+    source_file,
+    kafka_offset,
+    kafka_partition,
+    kafka_topic
+FROM opencode_source
+WHERE
+    content IS NOT NULL
+    AND content <> ''
+    AND type = 'opencode_log';
+
+INSERT INTO processed_kafka
+SELECT
+    timestamp,
+    session_id,
+    type,
+    content,
+    source_file,
+    kafka_offset,
+    kafka_partition,
+    kafka_topic
+FROM opencode_source
+WHERE
+    content IS NOT NULL
+    AND content <> ''
+    AND type = 'opencode_log';
