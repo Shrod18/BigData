@@ -1,4 +1,5 @@
 #!/bin/bash
+export DBT_INTERVAL_SECONDS=0
 
 PROJECT="$HOME/BigData"
 STATE="$HOME/.local/state/bigdata"
@@ -288,6 +289,45 @@ echo ""
 
 
 # ==========================================================
+# --- LANGFLOW START ---
+
+echo ""
+echo "======================================"
+echo "  DEMARRAGE LANGFLOW"
+echo "======================================"
+
+cd "$HOME/BigData"
+
+if timeout 120s docker compose -p bigdata-langflow \
+    -f docker-compose.langflow.yml up -d; then
+
+    LANGFLOW_IP=$(docker inspect \
+        -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' \
+        bigdata-langflow)
+
+    pkill -TERM -u "$(id -u)" \
+        -f '^socat TCP4-LISTEN:7862,' || true
+
+    if [[ "$LANGFLOW_IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+
+        nohup socat \
+            TCP4-LISTEN:7862,bind=127.0.0.1,reuseaddr,fork \
+            TCP4:"$LANGFLOW_IP":7860 \
+            > /tmp/langflow-proxy.log 2>&1 < /dev/null &
+
+        echo "Langflow : http://localhost:7862"
+        echo "Initialisation du serveur en cours."
+
+    else
+        echo "ERREUR : adresse IP Langflow invalide."
+    fi
+
+else
+    echo "ERREUR : impossible de demarrer Langflow."
+fi
+
+# --- LANGFLOW START END ---
+
 # STACK TEMPS REEL : REDPANDA + ARROYO + SPARK / ICEBERG
 # ==========================================================
 
@@ -566,22 +606,41 @@ echo
 
 # --- OBSERVABILITY START ---
 
-echo
-echo "======================================"
-echo "  PROMETHEUS / GRAFANA"
-echo "======================================"
+if [ "${ENABLE_MONITORING:-0}" = "1" ]; then
 
-if [ -f "$HOME/BigData/docker-compose.observability.yml" ]; then
-    cd "$HOME/BigData"
+    echo "Demarrage Prometheus / Grafana..."
 
-    docker compose \
-        -f docker-compose.observability.yml \
-        up -d
+    if timeout 90s docker compose \
+        -f "$PROJECT/docker-compose.observability.yml" up -d; then
 
-    echo "✅ Prometheus : http://localhost:9090"
-    echo "✅ Grafana    : http://localhost:3001"
+        echo "Prometheus : http://localhost:9090"
+        echo "Grafana : http://localhost:3001"
+
+    else
+        echo "ATTENTION : monitoring non demarre."
+    fi
+
 else
-    echo "ℹ️ Observabilité non configurée : compose absent."
+    echo "Monitoring desactive pour economiser la RAM."
 fi
 
 # --- OBSERVABILITY END ---
+
+# --- DBT WORKER START ---
+echo
+echo "[DBT] Transformations analytiques..."
+if [ -x "$PROJECT/.venv-dbt/bin/dbt" ] && [ -f "$PROJECT/dbt_worker.py" ]; then
+    nohup "$PROJECT/.venv-dbt/bin/python" "$PROJECT/dbt_worker.py" --loop \
+        --interval "${DBT_INTERVAL_SECONDS:-3600}" --min-ram "${DBT_MIN_RAM_MB:-1500}" \
+        >> "$STATE/dbt-service.log" 2>&1 < /dev/null &
+    echo "Worker dbt demandé (intervalle automatique : ${DBT_INTERVAL_SECONDS:-3600} s ; 0 = manuel)."
+    echo "Page dbt : http://localhost:8501"
+else
+    echo "⚠️ dbt ou dbt_worker.py introuvable."
+fi
+# --- DBT WORKER END ---
+
+
+
+
+

@@ -12,6 +12,7 @@ from opencode_dashboard import render_opencode_dashboard
 from agents_dashboard import render_agents_dashboard
 from llm_metrics_dashboard import render_llm_metrics
 from offsets_dashboard import render_offsets_dashboard
+from dbt_dashboard import render_dbt_dashboard, dbt_busy
 
 
 # ============================================================
@@ -432,6 +433,7 @@ page = st.sidebar.radio(
         "📦 Stockage S3",
         "🧊 Iceberg",
         "⚡ Spark",
+        "🔧 dbt — Analyse OpenCode",
         "📡 Temps réel",
         "🧠 Métriques LLM",
         "🤖 Agents IA"
@@ -505,7 +507,7 @@ if spark_running:
 else:
 
     if st.sidebar.button(
-        "⚡ Actualiser Spark / Iceberg"
+        "⚡ Actualiser Spark / Iceberg", disabled=dbt_busy()
     ):
 
         try:
@@ -1411,6 +1413,9 @@ ORDER BY nombre DESC
 # ============================================================
 # OPENCODE
 # ============================================================
+
+elif page == "🔧 dbt — Analyse OpenCode":
+    render_dbt_dashboard()
 
 elif page == "📡 Temps réel":
     render_offsets_dashboard()

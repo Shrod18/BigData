@@ -1,4 +1,18 @@
 #!/bin/bash
+# --- LANGFLOW PROXY STOP ---
+pkill -TERM -u "$(id -u)" -f "^socat TCP4-LISTEN:7862," || true
+
+# --- AIRFLOW PROXY STOP ---
+pkill -TERM -u "$(id -u)" -f "^socat .*TCP4-LISTEN:8087," || true
+rm -f "$HOME/.local/state/bigdata/airflow-proxy.pid"
+# --- AIRFLOW PROXY STOP END ---
+
+
+# --- AIRFLOW STOP ---
+echo "Arret Airflow..."
+(cd "$HOME/BigData" && docker compose --profile airflow rm -s -f airflow)
+# --- AIRFLOW STOP END ---
+
 
 PROJECT="$HOME/BigData"
 STATE="$HOME/.local/state/bigdata"
@@ -20,6 +34,15 @@ echo "Arret Streamlit..."
 pkill -f "streamlit run.*dashboard.py" \
     2>/dev/null || true
 
+
+# Stop dbt before stopping its data source.
+echo "Arrêt du worker dbt..."
+if [ -f "$PROJECT/dbt_worker.py" ]; then
+    if ! "$PROJECT/.venv/bin/python" "$PROJECT/dbt_worker.py" --stop; then
+        echo "ERREUR : worker dbt encore actif ; RustFS conservé."
+        exit 1
+    fi
+fi
 
 # ============================================================
 # OPENCODE
@@ -54,24 +77,6 @@ pkill -f "spark_dashboard_export.py" \
     2>/dev/null || true
 pkill -f "rustfs_dashboard_export.py" \
     2>/dev/null || true
-
-# ============================================================
-# RUSTFS
-# ============================================================
-
-echo "Arret RustFS..."
-
-cd "$PROJECT" || exit 1
-
-if docker compose version >/dev/null 2>&1; then
-
-    docker compose down
-
-else
-
-    docker-compose down
-
-fi
 
 # ============================================================
 # DOCSIFY
@@ -117,7 +122,7 @@ rm -f \
 
 
 echo ""
-echo "Infrastructure BigData arretee."
+echo "Services batch arrêtés."
 echo ""
 
 # ==========================================================
@@ -196,3 +201,24 @@ if [ -f "$HOME/BigData/docker-compose.observability.yml" ]; then
 fi
 
 # --- OBSERVABILITY STOP END ---
+
+# ============================================================
+# RUSTFS
+# ============================================================
+
+echo "Arret RustFS..."
+
+cd "$PROJECT" || exit 1
+
+if docker compose version >/dev/null 2>&1; then
+
+    docker compose down
+
+else
+
+    docker-compose down
+
+fi
+
+
+echo "Infrastructure BigData arrêtée (volumes conservés)."

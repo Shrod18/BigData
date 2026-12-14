@@ -1,0 +1,29 @@
+services:
+  langflow:
+    image: langflowai/langflow:latest
+    container_name: bigdata-langflow
+    restart: "no"
+
+    ports:
+      - "127.0.0.1:7861:7860"
+
+    env_file:
+      - ${HOME}/.config/bigdata/langflow.env
+
+    environment:
+      LANGFLOW_HOST: "0.0.0.0"
+      LANGFLOW_PORT: "7860"
+      LANGFLOW_AUTO_LOGIN: "false"
+      LANGFLOW_SUPERUSER: "admin"
+      LANGFLOW_CONFIG_DIR: "/app/langflow"
+      LANGFLOW_SAVE_DB_IN_CONFIG_DIR: "true"
+      LANGFLOW_CUSTOM_COMPONENT_ADMIN_ONLY: "true"
+      DO_NOT_TRACK: "true"
+
+    volumes:
+      - langflow-data:/app/langflow
+
+    cpus: 2.0
+
+volumes:
+  langflow-data:
