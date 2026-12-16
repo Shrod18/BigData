@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_bigdata" targetNamespace="http://bigdata.local/bpmn" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.23.0">
+  <bpmn:process id="pipeline_bigdata" name="Pipeline BigData" isExecutable="true" camunda:historyTimeToLive="P30D">
+    <bpmn:startEvent id="debut" name="Pipeline demandé">
+      <bpmn:outgoing>f_debut</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:subProcess id="traitement" name="Traitement ELT">
+      <bpmn:incoming>f_debut</bpmn:incoming>
+      <bpmn:incoming>f_oui</bpmn:incoming>
+      <bpmn:outgoing>f_succes</bpmn:outgoing>
+      <bpmn:startEvent id="st_debut">
+        <bpmn:outgoing>f1</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:serviceTask id="verifier_rustfs" name="Vérifier RustFS" camunda:type="external" camunda:topic="bigdata-verifier-rustfs">
+        <bpmn:incoming>f1</bpmn:incoming>
+        <bpmn:outgoing>f2</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:serviceTask id="transformer_dbt" name="Transformer les données (dbt)" camunda:type="external" camunda:topic="bigdata-transformer-dbt">
+        <bpmn:incoming>f2</bpmn:incoming>
+        <bpmn:outgoing>f3</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:serviceTask id="controler_cache" name="Contrôler le cache Streamlit" camunda:type="external" camunda:topic="bigdata-controler-cache">
+        <bpmn:incoming>f3</bpmn:incoming>
+        <bpmn:outgoing>f4</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="st_fin">
+        <bpmn:incoming>f4</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="f1" sourceRef="st_debut" targetRef="verifier_rustfs" />
+      <bpmn:sequenceFlow id="f2" sourceRef="verifier_rustfs" targetRef="transformer_dbt" />
+      <bpmn:sequenceFlow id="f3" sourceRef="transformer_dbt" targetRef="controler_cache" />
+      <bpmn:sequenceFlow id="f4" sourceRef="controler_cache" targetRef="st_fin" />
+    </bpmn:subProcess>
+    <bpmn:boundaryEvent id="echec" name="Échec" attachedToRef="traitement">
+      <bpmn:outgoing>f_echec</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="echec_def" errorRef="Error_pipeline" camunda:errorMessageVariable="erreur" />
+    </bpmn:boundaryEvent>
+    <bpmn:userTask id="analyser_echec" name="Analyser l'échec" camunda:candidateGroups="operaton-admin">
+      <bpmn:extensionElements>
+        <camunda:formData>
+          <camunda:formField id="erreur" label="Erreur rencontrée" type="string">
+            <camunda:validation>
+              <camunda:constraint name="readonly" />
+            </camunda:validation>
+          </camunda:formField>
+          <camunda:formField id="relancer" label="Relancer le pipeline" type="boolean" defaultValue="false" />
+        </camunda:formData>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f_echec</bpmn:incoming>
+      <bpmn:outgoing>f_analyse</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="choix" name="Relancer ?" default="f_non">
+      <bpmn:incoming>f_analyse</bpmn:incoming>
+      <bpmn:outgoing>f_oui</bpmn:outgoing>
+      <bpmn:outgoing>f_non</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="fin_ok" name="Données à jour">
+      <bpmn:incoming>f_succes</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="fin_abandon" name="Pipeline abandonné">
+      <bpmn:incoming>f_non</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f_debut" sourceRef="debut" targetRef="traitement" />
+    <bpmn:sequenceFlow id="f_succes" sourceRef="traitement" targetRef="fin_ok" />
+    <bpmn:sequenceFlow id="f_echec" sourceRef="echec" targetRef="analyser_echec" />
+    <bpmn:sequenceFlow id="f_analyse" sourceRef="analyser_echec" targetRef="choix" />
+    <bpmn:sequenceFlow id="f_non" name="Non" sourceRef="choix" targetRef="fin_abandon" />
+    <bpmn:sequenceFlow id="f_oui" name="Oui" sourceRef="choix" targetRef="traitement">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${relancer == true}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmn:error id="Error_pipeline" name="Échec du pipeline" errorCode="PIPELINE_KO" />
+  <bpmndi:BPMNDiagram id="Diagramme">
+    <bpmndi:BPMNPlane id="Plan" bpmnElement="pipeline_bigdata">
+      <bpmndi:BPMNShape id="debut_di" bpmnElement="debut"><dc:Bounds x="152" y="182" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="127" y="225" width="87" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="traitement_di" bpmnElement="traitement" isExpanded="true"><dc:Bounds x="250" y="100" width="660" height="200" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="st_debut_di" bpmnElement="st_debut"><dc:Bounds x="282" y="182" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="verifier_rustfs_di" bpmnElement="verifier_rustfs"><dc:Bounds x="370" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="transformer_dbt_di" bpmnElement="transformer_dbt"><dc:Bounds x="530" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="controler_cache_di" bpmnElement="controler_cache"><dc:Bounds x="690" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="st_fin_di" bpmnElement="st_fin"><dc:Bounds x="842" y="182" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_ok_di" bpmnElement="fin_ok"><dc:Bounds x="982" y="182" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="963" y="225" width="75" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="analyser_echec_di" bpmnElement="analyser_echec"><dc:Bounds x="530" y="370" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="choix_di" bpmnElement="choix" isMarkerVisible="true"><dc:Bounds x="715" y="385" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="713" y="442" width="54" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_abandon_di" bpmnElement="fin_abandon"><dc:Bounds x="982" y="392" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="950" y="435" width="100" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="echec_di" bpmnElement="echec"><dc:Bounds x="562" y="282" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="604" y="313" width="32" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="318" y="200" /><di:waypoint x="370" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2"><di:waypoint x="470" y="200" /><di:waypoint x="530" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3"><di:waypoint x="630" y="200" /><di:waypoint x="690" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4"><di:waypoint x="790" y="200" /><di:waypoint x="842" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_debut_di" bpmnElement="f_debut"><di:waypoint x="188" y="200" /><di:waypoint x="250" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_succes_di" bpmnElement="f_succes"><di:waypoint x="910" y="200" /><di:waypoint x="982" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_echec_di" bpmnElement="f_echec"><di:waypoint x="580" y="318" /><di:waypoint x="580" y="370" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_analyse_di" bpmnElement="f_analyse"><di:waypoint x="630" y="410" /><di:waypoint x="715" y="410" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_non_di" bpmnElement="f_non"><di:waypoint x="765" y="410" /><di:waypoint x="982" y="410" /><bpmndi:BPMNLabel><dc:Bounds x="864" y="392" width="20" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f_oui_di" bpmnElement="f_oui"><di:waypoint x="740" y="385" /><di:waypoint x="740" y="300" /><bpmndi:BPMNLabel><dc:Bounds x="746" y="340" width="18" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

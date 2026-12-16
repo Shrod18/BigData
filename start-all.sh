@@ -626,6 +626,17 @@ fi
 
 # --- OBSERVABILITY END ---
 
+# --- OPERATON START ---
+
+if [ "${ENABLE_OPERATON:-0}" = "1" ]; then
+    echo "Demarrage Operaton (BPMN)..."
+    "$PROJECT/start-operaton.sh" || echo "ATTENTION : Operaton non demarre."
+else
+    echo "Operaton desactive pour economiser la RAM (ENABLE_OPERATON=1 pour l'activer)."
+fi
+
+# --- OPERATON END ---
+
 # --- DBT WORKER START ---
 echo
 echo "[DBT] Transformations analytiques..."

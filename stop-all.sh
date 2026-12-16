@@ -2,6 +2,10 @@
 # --- LANGFLOW PROXY STOP ---
 pkill -TERM -u "$(id -u)" -f "^socat TCP4-LISTEN:7862," || true
 
+# --- OPERATON STOP ---
+"$HOME/BigData/stop-operaton.sh" || true
+# --- OPERATON STOP END ---
+
 # --- AIRFLOW PROXY STOP ---
 pkill -TERM -u "$(id -u)" -f "^socat .*TCP4-LISTEN:8087," || true
 rm -f "$HOME/.local/state/bigdata/airflow-proxy.pid"

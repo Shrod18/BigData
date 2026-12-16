@@ -968,6 +968,7 @@ source .venv/bin/activate
 | Schema Registry | 18081 | `http://localhost:18081` |
 | Redpanda Admin API | 19644 | `http://localhost:19644` |
 | Arroyo API / Console | 5115 | `http://localhost:5115` |
+| Operaton | 8085 | `http://localhost:8085/operaton/app/` |
 
 ---
 
@@ -2462,3 +2463,50 @@ Cette couche complète l'observabilité existante des brokers,
 des offsets et du consumer lag.
 
 <!-- LLM-METRICS-END -->
+
+---
+
+<a id="operaton"></a>
+
+# 22. Operaton et Camunda Modeler (BPMN)
+
+**Operaton** est un moteur BPMN libre, issu de Camunda 7. Il exécute des processus dessinés avec
+**Camunda Modeler** et permet à une personne d'intervenir quand une étape échoue.
+
+| Élément | Rôle |
+|---|---|
+| `operaton/processus/pipeline_bigdata.bpmn` | Diagramme, à ouvrir dans Camunda Modeler |
+| `operaton/worker.py` | Exécute les tâches de service du diagramme |
+| `operaton/deployer.py` | Déploie les diagrammes sans passer par Modeler |
+| `docker-compose.operaton.yml` | Moteur Operaton (base H2 dans un volume Docker) |
+
+## Processus
+
+```text
+Vérifier RustFS → Transformer (dbt) → Contrôler le cache → Données à jour
+        └──────────── échec ────────────┘
+                        ↓
+        Analyser l'échec (Tasklist) → relancer ou abandonner
+```
+
+## Utilisation
+
+```bash
+./start-operaton.sh                # seul
+ENABLE_OPERATON=1 ./start-all.sh   # avec le reste de la plateforme
+./stop-operaton.sh
+```
+
+Interface : `http://localhost:8085/operaton/app/`. Les identifiants sont générés au premier
+démarrage dans `~/.config/bigdata/operaton.env`. RustFS doit être démarré, et dbt demande
+1500 Mo de RAM disponible : sinon le processus passe par « Analyser l'échec ».
+
+## Camunda Modeler
+
+1. Créer ou ouvrir un diagramme **Camunda 7** (les diagrammes Camunda 8 sont incompatibles).
+2. Déployer avec l'URL `http://localhost:8085/engine-rest` et l'authentification **HTTP Basic**.
+3. Pour une nouvelle tâche de service : implémentation **External**, un *topic*, puis une fonction
+   associée à ce topic dans `TOPICS` (`operaton/worker.py`). Relancer ensuite `stop-operaton.sh`
+   et `start-operaton.sh`.
+
+Logs : `~/.local/state/bigdata/operaton-worker.log` et `docker logs bigdata-operaton`.

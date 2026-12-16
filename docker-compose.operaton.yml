@@ -1,0 +1,42 @@
+services:
+  # Le volume est créé avec root comme propriétaire, alors qu'Operaton tourne en uid 1000.
+  operaton-init:
+    image: operaton/operaton:2.2.2
+    user: root
+    entrypoint: ["chown", "1000:1000", "/donnees"]
+    restart: "no"
+    volumes:
+      - operaton-data:/donnees
+
+  operaton:
+    image: operaton/operaton:2.2.2
+    container_name: bigdata-operaton
+    restart: "no"
+    command: ["./operaton.sh", "--webapps", "--rest"]
+    depends_on:
+      operaton-init:
+        condition: service_completed_successfully
+
+    # Pas de "ports:" : en réseau WSL « mirrored », les ports publiés par Docker ne
+    # répondent pas. start-operaton.sh relaie localhost:8085 vers le conteneur (socat).
+
+    # Identifiants administrateur, générés par start-operaton.sh
+    env_file:
+      - ${HOME}/.config/bigdata/operaton.env
+
+    environment:
+      TZ: Europe/Paris
+      JAVA_OPTS: "-Xms128m -Xmx384m -XX:+UseSerialGC"
+      # API REST : mot de passe obligatoire, pas d'appel depuis d'autres sites web
+      OPERATON_BPM_RUN_AUTH_ENABLED: "true"
+      OPERATON_BPM_RUN_CORS_ENABLED: "false"
+      SPRING_DATASOURCE_URL: "jdbc:h2:/operaton/donnees/process-engine;TRACE_LEVEL_FILE=0;DB_CLOSE_ON_EXIT=FALSE"
+
+    volumes:
+      - operaton-data:/operaton/donnees
+
+    mem_limit: 900m
+    cpus: 2.0
+
+volumes:
+  operaton-data:

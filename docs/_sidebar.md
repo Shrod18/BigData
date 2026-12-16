@@ -16,6 +16,7 @@
   - [PySpark](#pyspark)
   - [Apache Iceberg](#apache-iceberg)
   - [Parquet](#parquet)
+  - [Operaton (BPMN)](#operaton)
 - [Dashboard Streamlit](#dashboard-streamlit)
   - [Dashboard OpenCode](#dashboard-opencode)
   - [Dashboard Agents IA](#dashboard-agents-ia)

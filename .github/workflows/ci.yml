@@ -31,6 +31,7 @@ jobs:
           python -m py_compile test_iceberg.py
           python -m py_compile redpanda_producer.py
           python -m py_compile spark_redpanda_stream.py
+          python -m py_compile operaton/client.py operaton/deployer.py operaton/worker.py
 
       - name: Verifier les scripts shell
         run: |
@@ -43,6 +44,8 @@ jobs:
           bash -n stop-redpanda.sh
           bash -n status-redpanda.sh
           bash -n send-redpanda-test.sh
+          bash -n start-operaton.sh
+          bash -n stop-operaton.sh
 
       - name: Verifier Docker Compose
         run: |
