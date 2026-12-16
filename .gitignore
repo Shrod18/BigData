@@ -51,3 +51,8 @@ metastore_db/
 metastore_db_backup_*/
 spark-warehouse/
 derby.log
+
+# RPA : environnement et fichiers générés
+.venv-rpa/
+logs/rpa/
+pptx_agent/work/
